@@ -304,11 +304,20 @@ impossible (ENSG00000112306: `allCounts` 211,412 > `allCountsMulti` 160,958; uni
 57,663,887 against 57,502,470 = records/2), as if Rsubread had processed part of the BAM twice in
 that one run. It did not reproduce.
 The four featureCounts passes of that task had reported four different totals (57,502,470 correct;
-57,703,758; 57,663,887; 57,595,236) on the same BAM, so Rsubread's temporary pairer files, which
-land in the task work dir (a Fusion/S3 mount), are the suspect. They now stay on local disk:
-dupRadar passes `tmpDir = tempdir()` (patch `modules/nf-core/dupradar/dupradar.diff`) and the
-featureCounts processes `--tmpDir ${TMPDIR:-/tmp}` (`conf/modules.config`). The consistency check
-stays as a safety net.
+57,703,758; 57,663,887; 57,595,236) on the same BAM. A second run on Platform again gave
+inconsistent totals. The same dupRadar call on a local disk, on the same container and BAM, always
+gave 57,502,470 in all four passes, at 1 and at 8 threads. What differs on Platform is that
+Rsubread's paired-end pairer writes temporary files (`temp-core-*.tmp`, from
+`SAM_pairer_update_orphant_table` in Rsubread 2.20.0's `input-files.c`) and `/tmp` is on Fusion
+there, so these files are the likely cause; this was not shown on Platform. Setting
+`tmpDir = tempdir()` (#67) did not move them off Fusion. Measured on this BAM with default
+settings the pairer wrote up to 53 files / 1.7 GB at 1 thread and 112 files / 3.1 GB at 8
+threads, so fewer threads does not avoid them. It writes none with `autosort = FALSE` on a
+name-sorted BAM (`SAM_nosort_run_once`), also at 8 threads, with the same four totals. The
+full-size run therefore name-sorts the BAM (`SAMTOOLS_SORT_QUALIMAP`, about 5 minutes) and runs
+dupRadar with `--autosort false` (`conf/fullsize.config`, patch
+`modules/nf-core/dupradar/dupradar.diff`); this takes dupRadar from about 3 to about 14 minutes.
+The consistency check stays as a safety net.
 
 ### Caching
 

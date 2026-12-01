@@ -113,16 +113,6 @@ workflow RUSTQC_BENCHMARKS {
         // Tools that require GTF annotation
         //
 
-        // dupRadar: tuple(meta, bam) + tuple(meta, gtf)
-        DUPRADAR(ch_bam, ch_bam.combine(ch_gtf).map{ meta, _bam, gtf -> [ meta, gtf ] })
-        ch_versions = ch_versions.mix(DUPRADAR.out.versions)
-
-        // featureCounts: tuple(meta, bams, annotation) — all in one tuple
-        // Biotype-level grouping (-g gene_biotype) for biotype QC comparison
-        SUBREAD_FEATURECOUNTS(ch_bam.combine(ch_gtf))
-        // Per-gene grouping (-g gene_id) for gene-level count comparison with RustQC
-        SUBREAD_FEATURECOUNTS_GENEID(ch_bam.combine(ch_gtf))
-
         // Qualimap: name-sort BAM, then run qualimap rnaseq
         // Mirrors nf-core/rnaseq: GUNZIP_GTF -> SAMTOOLS_SORT_QUALIMAP -> QUALIMAP_RNASEQ
         // (GUNZIP_GTF already handled above for all GTF consumers)
@@ -135,6 +125,19 @@ workflow RUSTQC_BENCHMARKS {
             SAMTOOLS_SORT_QUALIMAP.out.bam,
             ch_plain_gtf
         )
+
+        // dupRadar: tuple(meta, bam) + tuple(meta, gtf). The full-size run gives it the
+        // name-sorted BAM above, with `--autosort false` (conf/fullsize.config): Rsubread's
+        // pairer then writes no temporary files (tests/DATASETS.md)
+        ch_dupradar_bam = params.fullsize ? SAMTOOLS_SORT_QUALIMAP.out.bam : ch_bam
+        DUPRADAR(ch_dupradar_bam, ch_dupradar_bam.combine(ch_gtf).map{ meta, _bam, gtf -> [ meta, gtf ] })
+        ch_versions = ch_versions.mix(DUPRADAR.out.versions)
+
+        // featureCounts: tuple(meta, bams, annotation) — all in one tuple
+        // Biotype-level grouping (-g gene_biotype) for biotype QC comparison
+        SUBREAD_FEATURECOUNTS(ch_bam.combine(ch_gtf))
+        // Per-gene grouping (-g gene_id) for gene-level count comparison with RustQC
+        SUBREAD_FEATURECOUNTS_GENEID(ch_bam.combine(ch_gtf))
 
         // Tools that require BAI + BED gene model
         // BED is always derived from GTF via GTF2BED
