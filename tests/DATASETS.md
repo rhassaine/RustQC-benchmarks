@@ -312,11 +312,17 @@ Rsubread's paired-end pairer writes temporary files (`temp-core-*.tmp`, from
 there, so these files are the likely cause; this was not shown on Platform. Setting
 `tmpDir = tempdir()` (#67) did not move them off Fusion. Measured on this BAM with default
 settings the pairer wrote up to 53 files / 1.7 GB at 1 thread and 112 files / 3.1 GB at 8
-threads, so fewer threads does not avoid them. It writes none with `autosort = FALSE` on a
-name-sorted BAM (`SAM_nosort_run_once`), also at 8 threads, with the same four totals. The
-full-size run therefore name-sorts the BAM (`SAMTOOLS_SORT_QUALIMAP`, about 5 minutes) and runs
-dupRadar with `--autosort false` (`conf/fullsize.config`, patch
-`modules/nf-core/dupradar/dupradar.diff`); this takes dupRadar from about 3 to about 14 minutes.
+threads, so fewer threads does not avoid them. It writes none with `autosort = FALSE` (`SAM_nosort_run_once`), which pairs each record with the
+next one without comparing names. A plain `samtools sort -n` therefore mispaired STAR's
+multi-mappers (R1 hit 1, R1 hit 2, R2 hit 1, ...): the first two passes assigned 46,980,764 and
+40,590,748 reads instead of 49,204,893 and 42,851,110. `samtools sort -t HI -n` (each R1 hit next
+to the R2 hit with the same HI) gave all four passes' totals and assigned counts, and a dupMatrix
+(md5 c1a98d64...), identical to the coordinate-sorted run at 8 threads and to the RustQC
+reference of run 603a..., with no temporary files. The full-size run therefore sorts the BAM
+that way (`SAMTOOLS_SORT_QUALIMAP`, about 6 minutes) and runs dupRadar with `--autosort false`
+(`conf/fullsize.config`, patch `modules/nf-core/dupradar/dupradar.diff`); this takes dupRadar
+from about 3 to about 14 minutes. This holds for this BAM; the consistency check below does not
+catch a mispairing, only the comparison with RustQC does.
 The consistency check stays as a safety net.
 
 ### Caching
