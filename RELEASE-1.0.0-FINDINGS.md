@@ -1,0 +1,111 @@
+# Release 1.0.0: findings before tagging
+
+Handoff notes for the agent preparing the first release of `seqeralabs/rustqc-benchmarks`.
+Every finding was checked against `origin/main` at `9aec274` (merge of #84, 2026-12-16), where
+CI (`Run nf-test`) is green and no PRs are open. Line numbers refer to that commit.
+
+**Delete this file before the release PR is merged.** It is a work list, not documentation.
+
+## Already fixed on main: do not redo
+
+These came up in an earlier review of a stale checkout and are resolved:
+
+- Upstream tool versions are collected. `workflows/rustqc-benchmarks.nf` mixes each nf-core
+  module's `versions_*` output into `ch_version_tuples`, not the `versions` topic, on purpose:
+  the topic only closes when the run ends, and MultiQC and `FULLSIZE_COMPARE` need the versions
+  before that. Leave it as it is.
+- `--rustqc_binary` was removed in #79.
+- `RSEQC_SPLITBAM`, geneBody (`GENEBODY_SHARDED`), `RSEQC_READGC` and the bigWig references run
+  in the pipeline.
+- The Nextflow requirement (`>=25.10.4`) agrees across `nextflow.config`, the README and CI.
+
+## To do in the release PR
+
+### 1. CHANGELOG does not describe the release
+
+`CHANGELOG.md` still heads its only section `## v1.0.0dev - [date]`, while
+`nextflow.config:288` already says `version = '1.0.0'`. The section lists the bigWig test and
+some early template-era work, and none of the main work since. "Update all comparison report
+templates" is probably obsolete: check it before keeping it.
+
+- Rename the section to `## v1.0.0 - <release date>`. nf-core lint checks that the CHANGELOG
+  and manifest versions agree.
+- Rebuild Added / Changed / Fixed / Dependencies from the merged PRs. The ones that matter,
+  newest first (`gh pr view <n> --repo seqeralabs/rustqc-benchmarks` for the details):
+
+| PR                 | What it did                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| #84                | Full-size release run: every tool against upstream on a real 53M-pair WTS BAM                             |
+| #83                | TIN, inner_distance, Qualimap and preseq checked against upstream on every dataset; `--threads` check     |
+| #82                | Accept the preseq changes from RustQC #266 in the release regression                                      |
+| #81                | bigWig, geneBody_coverage, read_GC and split_bam compared with upstream; edge-case and input-format tests |
+| #80                | Reproducible upstream-vs-RustQC benchmark mode (`bin/benchmark.sh`, `bin/benchmark_report.py`)            |
+| #79                | Refresh the `-profile test` snapshot; tidy stale notes and params                                         |
+| #76                | Reference tools on the nf-core/rnaseq dev versions (samtools 1.25, Subread 2.1.1)                         |
+| #74                | nf-core dupradar `--autosort` replaces the local patch                                                    |
+| #73                | Dependabot dropped for Renovate                                                                           |
+| #71                | dupRadar intercept/slope compared at 1e-7 relative                                                        |
+| #67, #68, #70      | dupRadar reference sanity check; Rsubread temp files off Fusion; HI/name-sorted full-size input           |
+| #59, #60           | Full-size HCC1395 test on Seqera Platform, run before releases                                            |
+| #58                | Dataset-driven tests on seven more nf-core datasets (`tests/datasets.yml`, `tests/DATASETS.md`)           |
+| #57                | Per-tool crosschecks compared exactly (`tests/lib/checks/ExactCompare.groovy`)                            |
+| #52                | Crosschecks tightened to the measured agreement; upstream test drift fixed                                |
+| #51                | split_bam and featureCounts `-M`/`-O` tests                                                               |
+| #54                | nf-core template 4.2.2                                                                                    |
+| #50, #53, #69, #75 | CI: suite runs and passes again; every PR workflow passes; Apptainer pinned; Actions bumped               |
+
+### 2. RustQC is pinned to the moving `:dev` tag
+
+The default RustQC image is `ghcr.io/seqeralabs/rustqc:dev` in five places:
+
+- `nextflow.config:56` (`rustqc_image`)
+- `modules/local/rustqc_rna.nf:15` (fallback in `container`)
+- `modules/local/rustqc_rna_profile.nf:4` (same)
+- `tests/nextflow.config:14` (default when `RUSTQC_IMAGE` is unset)
+- `tests/rna/rustqc/rustqc_extra_args.config:11` (same)
+
+The full-size workflow resolves the image to a digest and records it in its report. The nf-test
+snapshots do not say which RustQC they were recorded against, so a tagged release of this suite
+does not name the RustQC version it validates.
+
+**Decision for the user:** which RustQC release tag the 1.0.0 suite validates. Once it is
+known, set that tag (or its digest) as the default in all five places, and say in the CHANGELOG
+and README which RustQC version the snapshots belong to. Do not guess the tag.
+
+### 3. README is partly stale
+
+- `README.md:215-216`: the tags table says "All 9 upstream nf-core module tests" and "All 9
+  RustQC comparison tests". Count the files under `tests/rna/upstream/` and `tests/rna/rustqc/`
+  and say what each tag selects now (the dataset-driven tests included). Check the tags table
+  against the tags the tests actually carry, including `regression` and `crosscheck`, which the
+  `nf-test.yml` dispatch modes use.
+- `README.md:88` and `README.md:343-383`: the layout and the "CompareUtils reference" section
+  describe `tests/lib/CompareUtils.groovy` as the comparison library. It is now a thin alias:
+  the implementation is `tests/lib/checks/CompareUtils.groovy` (package `checks`), and the
+  crosschecks mostly use `ExactCompare.exactMatch` and the per-tool classes in
+  `tests/lib/checks/` (`BamStat`, `DupRadar`, `FullsizeCompare`, ...). The README never mentions
+  `ExactCompare` or the `checks` library. Describe the library as it is, or point to
+  `tests/README.md`, which already covers `ExactCompare`. The two top-level files
+  (`tests/lib/CompareUtils.groovy`, `tests/lib/ExactCompare.groovy`) are intentional
+  re-exports so tests can call the classes without an import: keep them.
+- `README.md:282-341` ("Updating snapshots") describes copying `snapshots/rna/small/` files
+  out of `.nf-test/tests/<hash>/...` by hand. The references now cover the datasets in
+  `tests/datasets.yml`. Bring the procedure up to date. A script that finds the latest outputs
+  and copies them to the right names would be better than a longer manual list, but it is
+  optional for the release.
+
+## Before tagging: the user's call, not the release PR's
+
+### 4. The full-size run has not been done on the release commit
+
+`.github/workflows/fullsize-seqera.yml` is `workflow_dispatch` only, and its header says to run
+it by hand before each release. Its last run was on 2026-12-04 at `c90cab2`. #84 reworked it to
+cover every tool, and that version has never run.
+
+Run it on the release commit with the release RustQC image as its `rustqc_image` input, not the
+`:dev` default. It is a long, billed run on Seqera Platform, so only the user starts it.
+
+### 5. No release tags exist
+
+`git ls-remote --tags origin` lists none, so 1.0.0 is the first. Tag after the release PR and
+the full-size run are both done.
