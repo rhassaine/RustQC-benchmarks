@@ -72,6 +72,17 @@ does not name the RustQC version it validates.
 known, set that tag (or its digest) as the default in all five places, and say in the CHANGELOG
 and README which RustQC version the snapshots belong to. Do not guess the tag.
 
+**Decide this together with RustQC-benchmarks#85**, which moves
+`release_regression.baseline_image` to `rustqc:v1.0.0` (drafted on the fork branch
+`rhassaine/RustQC-benchmarks:feat/baseline-v1.0.0`). If the default image is also `v1.0.0`,
+`ReleaseRegression.assertBaselineVersion` (`tests/lib/checks/ReleaseRegression.groovy:125`)
+fails, because it asserts that the baseline and current runs used different binaries. The
+regression test only means something when the current image is newer than the baseline. So
+either CI keeps setting `RUSTQC_IMAGE` to `:dev` for the regression tests, or the pinned default
+and the baseline move at different times. Today `nf-test.yml` sets no `RUSTQC_IMAGE` for the
+nf-test jobs, so they take the default from `tests/nextflow.config:14`: pinning that default to
+`v1.0.0` while the baseline is `v1.0.0` would fail the regression test in CI.
+
 ### 3. README is partly stale
 
 - `README.md:215-216`: the tags table says "All 9 upstream nf-core module tests" and "All 9
@@ -96,11 +107,17 @@ and README which RustQC version the snapshots belong to. Do not guess the tag.
 
 ## Before tagging: the user's call, not the release PR's
 
-### 4. The full-size run has not been done on the release commit
+### 4. The full-size run has not been done through the release workflow
 
 `.github/workflows/fullsize-seqera.yml` is `workflow_dispatch` only, and its header says to run
-it by hand before each release. Its last run was on 2026-12-04 at `c90cab2`. #84 reworked it to
-cover every tool, and that version has never run.
+it by hand before each release. Its last run was on 2026-12-04 at `c90cab2`.
+
+The pipeline itself has run since #84 reworked it to cover every tool: the #84 branch head
+`325e857`, whose tree is identical to `main` at `9aec274`, ran the full-size profile on
+2026-12-16 on Google Batch (not Seqera Platform) against RustQC `:dev` `sha256:0c7cc516…`
+(RustQC `main` `09b8512`), and all 19 tools matched upstream. The result is in a comment on
+seqeralabs/RustQC#226. What has not happened: a run of `fullsize-seqera.yml` itself (the Platform
+launch path), and any run on a RustQC release image.
 
 Run it on the release commit with the release RustQC image as its `rustqc_image` input, not the
 `:dev` default. It is a long, billed run on Seqera Platform, so only the user starts it.
