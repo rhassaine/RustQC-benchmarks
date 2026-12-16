@@ -44,7 +44,8 @@ Besides the clean STAR BAMs, the datasets include a synthetic edge-case BAM (sup
 
 ## How it works
 
-There are two layers of tests, both using [nf-test](https://www.nf-test.com):
+The tests use [nf-test](https://www.nf-test.com). The per-tool tests below run on the small chr6
+dataset; the dataset-driven tests run the same checks on every dataset in `tests/datasets.yml`.
 
 ### GTF→BED conversion
 
@@ -58,16 +59,25 @@ Each test runs one nf-core module (e.g. `RSEQC_BAMSTAT`) against the small test 
 
 Each test runs the `RUSTQC_RNA` process and does two things:
 
-1. **Cross-comparison** -- uses `CompareUtils` to compare RustQC output against the reference files in `snapshots/rna/small/`, with per-tool tolerance rules
-2. **Regression snapshot** -- calls `snapshot()` on the RustQC output, so any future change to RustQC output is caught
+1. **Cross-comparison** (tag `crosscheck`) -- compares RustQC output against the upstream reference files in `snapshots/rna/small/`, with the per-tool rules in the table above
+2. **Regression snapshot** (tag `regression`) -- calls `snapshot()` on the RustQC output, so any future change to RustQC output is caught
 
 RustQC output files are found by **suffix pattern** (e.g. `endsWith('bam_stat.txt')`), making the tests resilient to output directory structure changes.
+
+### Dataset-driven tests (`tests/rna/matrix/`, `tests/rna/regression/`)
+
+`tests/datasets.yml` lists the datasets (nf-core test data at pinned commits, md5-checked) and what
+is expected of each tool on each. The matrix test runs RustQC once per dataset and crosschecks every
+tool against that dataset's upstream references (`snapshots/rna/<id>/`), with the per-tool checks in
+`tests/lib/checks/`. The release regression compares the current RustQC with its last release, file
+by file. Details: [tests/DATASETS.md](tests/DATASETS.md).
 
 ## Repository layout
 
 ```
 test-data/rna/small/          Small test BAM + annotations (~7 MB, committed)
-snapshots/rna/small/          Reference outputs (committed, plots gitignored)
+snapshots/rna/<id>/           Upstream references of each dataset in tests/datasets.yml (generated, see below)
+snapshots/rna/small/          Reference outputs of the small chr6 dataset (committed, plots gitignored)
   dupradar/                     Upstream dupRadar output
   featurecounts/                Upstream featureCounts output
   rseqc/                        Upstream RSeQC output, one subdir per tool
@@ -78,16 +88,20 @@ snapshots/rna/small/          Reference outputs (committed, plots gitignored)
     inner_distance/               inner_distance.txt, inner_distance_freq.txt, ...
     junction_annotation/          junction.bed, junction.xls, ...
     junction_saturation/          junctionSaturation_plot.r
-  rustqc/                       RustQC output, same tool subdirectory structure
-    dupradar/                     test_dupMatrix.txt, test_intercept_slope.txt, ...
-    featurecounts/                test.featureCounts.tsv, ...
-    rseqc/bam_stat/               test.bam_stat.txt
-    rseqc/infer_experiment/       test.infer_experiment.txt
-    ...                           (mirrors upstream structure)
+  rustqc/                       A copy of RustQC output for reference; no test reads it
 tests/
-  lib/CompareUtils.groovy     Shared comparison utilities (tsvMatch, textMatch, etc.)
+  datasets.yml                The dataset manifest (inputs, expectations, release-regression settings)
+  lib/checks/                 The checks library (package `checks`): one class per tool
+                              (BamStat, DupRadar, Tin, ...), plus ExactCompare, CompareUtils,
+                              ReleaseRegression, FullsizeCompare and the other shared checks
+  lib/datasets/               Reads tests/datasets.yml
+  lib/CompareUtils.groovy,    Unqualified aliases of checks.CompareUtils and checks.ExactCompare,
+  lib/ExactCompare.groovy       kept on purpose so tests can call them without an import
   rna/upstream/               nf-test files, one per upstream tool (and variant)
-  rna/rustqc/                 nf-test files, one per RustQC tool output
+  rna/rustqc/                 nf-test files, one per RustQC tool output (plus input formats)
+  rna/matrix/                 Dataset matrix, --threads and dupRadar sanity tests
+  rna/regression/             Release regression against the last RustQC release
+  rna/refgen/                 Generates the upstream references (only with RUSTQC_REFGEN=1)
   rna/pipeline.nf.test        Smoke test for the full workflow
 modules/local/rustqc_rna.nf  RustQC Nextflow process definition
 modules/local/gtf2bed/       GTF2BED module (converts GTF to BED gene model)
@@ -181,8 +195,11 @@ The `nf-test.config` already sets the `test,docker` profiles, so no `--profile` 
 ### Run all RNA tests
 
 ```bash
-nf-test test tests/rna/upstream/ tests/rna/rustqc/
+nf-test test --tag rna
 ```
+
+This runs the small dataset set. The large set needs `RUSTQC_DATASET_SETS=large` (or `all`); see
+[tests/DATASETS.md](tests/DATASETS.md#running).
 
 ### Run by tag
 
@@ -196,7 +213,10 @@ nf-test test --tag rustqc
 # A single tool (runs both upstream + rustqc for that tool)
 nf-test test --tag bam_stat
 
-# Everything tagged rna (upstream + rustqc + pipeline)
+# Every dataset-driven test for one dataset
+nf-test test --tag ds_sc_se_rev
+
+# Everything tagged rna
 nf-test test --tag rna
 ```
 
@@ -210,14 +230,21 @@ nf-test test --tag rna --verbose
 
 Every test has multiple tags so you can slice in different ways:
 
-| Tag                                                      | What it selects                              |
-| -------------------------------------------------------- | -------------------------------------------- |
-| `upstream`                                               | All 9 upstream nf-core module tests          |
-| `rustqc`                                                 | All 9 RustQC comparison tests                |
-| `rna`                                                    | All RNA tests (upstream + rustqc + pipeline) |
-| `small`                                                  | Small dataset tests                          |
-| `bam_stat`, `dupradar`, `featurecounts`, `qualimap`, ... | Both upstream + rustqc tests for that tool   |
-| `pipeline`                                               | Pipeline-level smoke test                    |
+| Tag                                                      | What it selects                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `upstream`                                               | The 20 upstream nf-core module tests (`tests/rna/upstream/`), plus the pipeline smoke test |
+| `crosscheck`                                             | The 20 RustQC comparison tests (`tests/rna/rustqc/`)                                       |
+| `regression`                                             | The RustQC snapshot tests in `tests/rna/rustqc/` (18 of the 20 files)                      |
+| `rustqc`                                                 | `tests/rna/rustqc/`, the dataset matrix and the release regression                         |
+| `matrix`, `release_regression`, `refgen`                 | The dataset-driven tests ([tests/DATASETS.md](tests/DATASETS.md))                          |
+| `ds_<id>`, `large`, `pe`, `se`, ...                      | One dataset, a dataset set or an axis of the matrix (from `tests/datasets.yml`)            |
+| `rna`                                                    | Every RNA test                                                                             |
+| `small`                                                  | The small chr6 dataset tests                                                               |
+| `bam_stat`, `dupradar`, `featurecounts`, `qualimap`, ... | Both upstream + rustqc tests for that tool                                                 |
+| `pipeline`                                               | Pipeline smoke and snapshot tests                                                          |
+
+The manual CI run (`nf-test.yml`, input `test_mode`) runs one of `regression`, `crosscheck`,
+`upstream`, `matrix`, `release_regression`, `large`, `refgen` or `fullsize_smoke`, or `all`.
 
 ## Running the pipeline directly
 
@@ -283,104 +310,51 @@ Parameters:  --run_upstream true
 
 ### After an intentional RustQC change
 
-If RustQC output intentionally changes, the regression snapshots need updating:
-
 ```bash
-# Re-run RustQC tests and update their .snap files
-nf-test test --tag rustqc --update-snapshot
+# Per-tool snapshots (tests/rna/rustqc/*.nf.test.snap)
+nf-test test --tag regression --update-snapshot
+
+# Dataset matrix snapshot (add RUSTQC_DATASET_SETS=large for the large set)
+nf-test test --tag matrix --update-snapshot
+
+# Pipeline snapshot
+nf-test test tests/default.nf.test --update-snapshot
 
 # Review the diff
-git diff tests/rna/rustqc/*.nf.test.snap
-
-# If the changes look correct, also update the committed RustQC snapshots.
-# Find an output dir from the nf-test work directory and copy files
-# into the matching subdirectory structure under snapshots/rna/small/rustqc/.
-# For example:
-SRC=".nf-test/tests/<hash>/work/<hash>/output"
-cp "$SRC"/test_dupMatrix.txt snapshots/rna/small/rustqc/dupradar/
-cp "$SRC"/test.featureCounts.tsv snapshots/rna/small/rustqc/featurecounts/
-cp "$SRC"/test.bam_stat.txt snapshots/rna/small/rustqc/rseqc/bam_stat/
-# ... etc for each tool
-
-# Commit
-git add tests/rna/rustqc/*.nf.test.snap snapshots/rna/small/rustqc/
-git commit -m "Update RustQC snapshots for <reason>"
+git diff '*.nf.test.snap'
 ```
+
+The release regression has no snapshot. A deliberate difference from the last RustQC release goes
+in `release_regression.accepted_differences` in `tests/datasets.yml`, with its reason
+([tests/DATASETS.md](tests/DATASETS.md#release-regression)).
 
 ### After an upstream tool update
 
-If nf-core modules are updated and upstream tool output changes:
-
 ```bash
-# Re-run upstream tests and update their .snap files
+# Upstream snapshots
 nf-test test --tag upstream --update-snapshot
 
-# Copy fresh upstream outputs to the reference snapshots directory
-# (the rustqc tests read files from snapshots/rna/small/ for comparison)
-
-# dupradar (note: uses test_ prefix in filenames)
-cp .nf-test/tests/<hash>/work/<hash>/test_dupMatrix.txt snapshots/rna/small/dupradar/dupMatrix.txt
-cp .nf-test/tests/<hash>/work/<hash>/test_intercept_slope.txt snapshots/rna/small/dupradar/intercept_slope.txt
-
-# featurecounts
-cp .nf-test/tests/<hash>/work/<hash>/test.featureCounts.tsv snapshots/rna/small/featurecounts/
-cp .nf-test/tests/<hash>/work/<hash>/test.featureCounts.tsv.summary snapshots/rna/small/featurecounts/
-
-# rseqc -- each tool has its own subdirectory
-cp .nf-test/tests/<hash>/work/<hash>/test.bam_stat.txt snapshots/rna/small/rseqc/bam_stat/bam_stat.txt
-cp .nf-test/tests/<hash>/work/<hash>/test.infer_experiment.txt snapshots/rna/small/rseqc/infer_experiment/
-cp .nf-test/tests/<hash>/work/<hash>/test.pos.DupRate.xls snapshots/rna/small/rseqc/read_duplication/pos.DupRate.xls
-# ... etc for each tool
-
-# Re-run rustqc tests to check if comparisons still hold
-nf-test test --tag rustqc
-
-# Commit
-git add snapshots/ tests/rna/upstream/*.nf.test.snap
-git commit -m "Regenerate upstream reference snapshots"
+# Upstream references of every dataset, snapshots/rna/small/ included
+RUSTQC_REFGEN=1 RUSTQC_DATASET_SETS=all nf-test test --tag refgen
 ```
 
-## CompareUtils reference
+On GitHub, the manual nf-test run with test mode `refgen` does the same and uploads the
+references as an artifact ([tests/DATASETS.md](tests/DATASETS.md#upstream-references)). Two
+references are not generated, because no check in the library reads them yet: the featureCounts
+biotype table (`snapshots/rna/small/featurecounts/`) and junction_saturation
+(`snapshots/rna/small/rseqc/junction_saturation/`). Copy those by hand from the upstream test's
+output. Then run `nf-test test --tag crosscheck` and `nf-test test --tag matrix` to check that
+RustQC still matches.
 
-The shared comparison library (`tests/lib/CompareUtils.groovy`) provides:
+## Comparison library
 
-### `CompareUtils.tsvMatch(actual, expected, opts)`
-
-Line-by-line TSV comparison with configurable tolerance.
-
-```groovy
-CompareUtils.tsvMatch(
-    path(actualFile).readLines(),
-    path(expectedFile).readLines(),
-    [
-        tolerance: 1e-10,        // absolute numeric tolerance
-        relTolerance: 0.02,      // relative numeric tolerance (passes if EITHER is met)
-        skipPrefixes: ['#'],     // ignore lines starting with these
-        skipColumns: [1,2] as Set, // ignore specific columns
-        delimiter: '\t',         // column delimiter (default: tab)
-    ]
-)
-```
-
-### `CompareUtils.textMatch(actual, expected, ignorePrefixes)`
-
-Exact line-by-line text comparison, filtering lines by prefix.
-
-```groovy
-CompareUtils.textMatch(
-    path(actualFile).readLines(),
-    path(expectedFile).readLines(),
-    ['Load BAM', 'processing']  // ignore lines starting with these
-)
-```
-
-### `CompareUtils.fileMinSize(file, minBytes)`
-
-Asserts a file exists and meets a minimum size. Useful for plot files.
-
-```groovy
-CompareUtils.fileMinSize(path(plotFile), 1000)
-```
+The checks live in `tests/lib/checks/` (package `checks`): one class per tool, used by the matrix
+test and the full-size run, plus the shared helpers: `ExactCompare` (line-by-line comparison with
+nothing trimmed) and `CompareUtils` (`tsvMatch`, `textMatch`, `fileMinSize` and the bigWig
+decoding). `tests/lib/CompareUtils.groovy` and
+`tests/lib/ExactCompare.groovy` are intentional re-exports, so per-tool tests can call them
+without an import. See [tests/README.md](tests/README.md#shared-utilities) for the helpers and
+[tests/DATASETS.md](tests/DATASETS.md#shared-checks-library) for the per-tool checks.
 
 ## Adding a new benchmark suite
 
