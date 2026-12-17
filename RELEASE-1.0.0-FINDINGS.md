@@ -75,7 +75,7 @@ and README which RustQC version the snapshots belong to. Do not guess the tag.
 **Decide this together with RustQC-benchmarks#85**, which moves
 `release_regression.baseline_image` to `rustqc:v1.0.0` (drafted on the fork branch
 `rhassaine/RustQC-benchmarks:feat/baseline-v1.0.0`). If the default image is also `v1.0.0`,
-`ReleaseRegression.assertBaselineVersion` (`tests/lib/checks/ReleaseRegression.groovy:125`)
+`ReleaseRegression.assertBaselineVersion` (`tests/lib/checks/ReleaseRegression.groovy:110`)
 fails, because it asserts that the baseline and current runs used different binaries. The
 regression test only means something when the current image is newer than the baseline. So
 either CI keeps setting `RUSTQC_IMAGE` to `:dev` for the regression tests, or the pinned default
@@ -104,6 +104,22 @@ nf-test jobs, so they take the default from `tests/nextflow.config:14`: pinning 
   `tests/datasets.yml`. Bring the procedure up to date. A script that finds the latest outputs
   and copies them to the right names would be better than a longer manual list, but it is
   optional for the release.
+
+### Drafts for items 1 and 3
+
+Fork branch `rhassaine/RustQC-benchmarks:docs/release-1.0.0` has a CHANGELOG rebuilt from every
+merged PR (date left as `[date]`) and the README and `tests/README.md` fixes above, including
+the three reference sets that refgen does not generate (featureCounts biotypes, featureCounts
+`-M`/`-O`, the extra split_bam BEDs). Material for the release PR, not a PR itself.
+
+### Also found, not yet fixed anywhere
+
+- `nextflow_schema.json`: the `benchmark_options` group also holds `sample_id`, `paired`,
+  `strandedness`, `run_rustqc`, `run_upstream`, `tin_shards` and `genebody_shards`, so `--help`
+  and the Platform launch form show core inputs under "Benchmark options".
+- `snapshots/rna/small/rustqc/` (67 files) is read by no test or config (only a lint ignore at
+  `.nf-core.yml:68` names it) and was last refreshed on 2026-04-02 (`e5d4843`). Delete it or
+  regenerate it.
 
 ## Before tagging: the user's call, not the release PR's
 
