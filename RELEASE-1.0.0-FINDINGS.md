@@ -1,14 +1,14 @@
 # Release 1.0.0: findings before tagging
 
-Handoff notes for the agent preparing the first release of `seqeralabs/rustqc-benchmarks`.
+Things I found in `seqeralabs/rustqc-benchmarks` that are worth a look before its first release.
 Every finding was checked against `origin/main` at `9aec274` (merge of #84, 2026-12-16), where
 CI (`Run nf-test`) is green and no PRs are open. Line numbers refer to that commit.
 
-**Delete this file before the release PR is merged.** It is a work list, not documentation.
+This file is a checklist on my fork, not something to merge.
 
-## Already fixed on main: do not redo
+## Already fixed on main
 
-These came up in an earlier review of a stale checkout and are resolved:
+These came up in an earlier review of an older checkout and are resolved:
 
 - Upstream tool versions are collected. `workflows/rustqc-benchmarks.nf` mixes each nf-core
   module's `versions_*` output into `ch_version_tuples`, not the `versions` topic, on purpose:
@@ -68,9 +68,9 @@ The full-size workflow resolves the image to a digest and records it in its repo
 snapshots do not say which RustQC they were recorded against, so a tagged release of this suite
 does not name the RustQC version it validates.
 
-**Decision for the user:** which RustQC release tag the 1.0.0 suite validates. Once it is
-known, set that tag (or its digest) as the default in all five places, and say in the CHANGELOG
-and README which RustQC version the snapshots belong to. Do not guess the tag.
+**Open question:** which RustQC release the 1.0.0 suite validates. Once that is decided, that
+tag (or its digest) can become the default in all five places, and the CHANGELOG and README can
+say which RustQC version the snapshots belong to.
 
 **Decide this together with RustQC-benchmarks#85**, which moves
 `release_regression.baseline_image` to `rustqc:v1.0.0` (drafted on the fork branch
@@ -121,7 +121,7 @@ the three reference sets that refgen does not generate (featureCounts biotypes, 
   `.nf-core.yml:68` names it) and was last refreshed on 2026-04-02 (`e5d4843`). Delete it or
   regenerate it.
 
-## Before tagging: the user's call, not the release PR's
+## Before tagging
 
 ### 4. The full-size run has not been done through the release workflow
 
@@ -136,7 +136,7 @@ seqeralabs/RustQC#226. What has not happened: a run of `fullsize-seqera.yml` its
 launch path), and any run on a RustQC release image.
 
 Run it on the release commit with the release RustQC image as its `rustqc_image` input, not the
-`:dev` default. It is a long, billed run on Seqera Platform, so only the user starts it.
+`:dev` default. It is a long, billed run on Seqera Platform.
 
 ### 5. No release tags exist
 
