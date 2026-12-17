@@ -270,13 +270,17 @@ git diff tests/rna/rustqc/*.nf.test.snap
    nf-test test --tag upstream --update-snapshot
    ```
 
-2. Copy the new upstream outputs to the reference directory:
+2. Regenerate the references with the refgen mode
+   ([DATASETS.md](DATASETS.md#upstream-references)):
 
    ```bash
-   # The exact paths depend on which tool changed.
-   # Check the nf-test work directory for the new outputs.
-   cp .nf-test/tests/.../rseqc/bam_stat/bam_stat.txt snapshots/rna/small/rseqc/bam_stat/
+   RUSTQC_REFGEN=1 RUSTQC_DATASET_SETS=all nf-test test --tag refgen
    ```
+
+   Three sets are not generated and are updated by hand: the featureCounts biotype table
+   (`snapshots/rna/small/featurecounts/`), featureCounts `-M`/`-O`
+   (`snapshots/rna/small/featurecounts_mo/`, see its README) and the extra split_bam BEDs
+   (`snapshots/rna/small/rseqc/split_bam/`, see its README).
 
 3. Run cross-check tests to verify RustQC still matches:
    ```bash

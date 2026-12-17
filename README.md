@@ -185,7 +185,7 @@ the tools can differ in speed from the biocontainers; the table's environment sa
 ## Prerequisites
 
 - [Nextflow](https://www.nextflow.io/) >= 25.10.4
-- [nf-test](https://www.nf-test.com) >= 0.9.2
+- [nf-test](https://www.nf-test.com) 0.9.5 (the version CI uses)
 - Docker (or Singularity/Apptainer)
 
 ## Running the tests
@@ -339,11 +339,12 @@ RUSTQC_REFGEN=1 RUSTQC_DATASET_SETS=all nf-test test --tag refgen
 ```
 
 On GitHub, the manual nf-test run with test mode `refgen` does the same and uploads the
-references as an artifact ([tests/DATASETS.md](tests/DATASETS.md#upstream-references)). Two
-references are not generated, because no check in the library reads them yet: the featureCounts
-biotype table (`snapshots/rna/small/featurecounts/`) and junction_saturation
-(`snapshots/rna/small/rseqc/junction_saturation/`). Copy those by hand from the upstream test's
-output. Then run `nf-test test --tag crosscheck` and `nf-test test --tag matrix` to check that
+references as an artifact ([tests/DATASETS.md](tests/DATASETS.md#upstream-references)). Three
+sets of references are not generated, because no check in the library reads them: the
+featureCounts biotype table (`snapshots/rna/small/featurecounts/`), featureCounts `-M`/`-O`
+(`snapshots/rna/small/featurecounts_mo/`) and the extra split_bam BEDs
+(`snapshots/rna/small/rseqc/split_bam/`). Update those by hand; the last two have a README that
+says how they were made. Then run `nf-test test --tag crosscheck` and `nf-test test --tag matrix` to check that
 RustQC still matches.
 
 ## Comparison library

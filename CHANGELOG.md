@@ -47,5 +47,3 @@ Initial release of seqeralabs/rustqc-benchmarks, created with the [nf-core](http
 - Follow the module interface changes: `SAMTOOLS_INDEX` emits `index`, `SAMTOOLS_SORT` and `SAMTOOLS_STATS` take `[meta, fasta, fai]`, and the Qualimap library protocol (`-p`) moves to `ext.args`, as in nf-core/rnaseq ([#76](https://github.com/seqeralabs/RustQC-benchmarks/pull/76))
 - Tests: `RUSTQC_IMAGE` selects the RustQC image for every test, not only the split_bam and featureCounts `-M`/`-O` tests ([#76](https://github.com/seqeralabs/RustQC-benchmarks/pull/76))
 - GitHub Actions pinned to commit SHAs and kept up to date; pre-commit Prettier bumped ([#3](https://github.com/seqeralabs/RustQC-benchmarks/pull/3), [#75](https://github.com/seqeralabs/RustQC-benchmarks/pull/75), [#78](https://github.com/seqeralabs/RustQC-benchmarks/pull/78))
-
-### `Deprecated`
